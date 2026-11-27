@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>YouTube Live 실시간 전사 · WhisperLiveKit</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 1. 상단 헤더 -->
+    <header class="top-header">
+      <div class="header-left">
+        <div class="title-row">
+          <h1 class="app-title">YouTube Live 실시간 전사</h1>
+          <span id="statusBadge" class="status-badge status-idle" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText">대기</span>
+          </span>
+          <span id="streamTypeBadge" class="type-pill" hidden>LIVE</span>
+          <span id="readonlyBadge" class="readonly-pill" hidden>관람 전용 (Read-Only)</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-chip">
+            <span class="meta-label">경과</span>
+            <strong id="elapsedTimer" class="mono-num">00:00</strong>
+          </span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span class="meta-chip">
+            <span class="meta-label">누적</span>
+            <strong id="lineCount" class="mono-num">0문장</strong>
+          </span>
+          <span id="wsConnText" class="ws-conn-pill" title="뷰어 WebSocket 연결 상태">연결 중</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <a id="downloadBtn" class="btn btn-secondary" href="/api/download" download="transcript.txt">
+          TXT 저장
+        </a>
+        <button id="copyBtn" class="btn btn-secondary" type="button">
+          전체 복사
+        </button>
+        <button id="clearBtn" class="btn btn-ghost" type="button">
+          초기화
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. URL 컨트롤 바 -->
+    <section class="control-panel" aria-label="스트림 제어">
+      <form id="streamForm" class="url-row">
+        <div class="url-input-wrap">
+          <input
+            id="urlInput"
+            class="text-input url-input"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            value="https://www.youtube.com/@ytnnews24/live"
+            placeholder="YouTube 라이브 또는 VOD URL 입력 (예: https://www.youtube.com/watch?v=...)"
+          />
+          <button
+            id="ytnPresetBtn"
+            class="preset-chip"
+            type="button"
+            data-url="https://www.youtube.com/@ytnnews24/live"
+            title="YTN 24시간 뉴스 라이브 URL 입력"
+          >
+            YTN 24시간 라이브
+          </button>
+        </div>
+
+        <div class="stream-btn-group">
+          <button id="toggleStreamBtn" class="btn btn-primary stream-toggle-btn" type="submit" data-mode="start">
+            시작
+          </button>
+          <button
+            id="advancedToggleBtn"
+            class="btn btn-ghost advanced-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="advancedPanel"
+          >
+            고급 설정
+          </button>
+        </div>
+      </form>
+
+      <div id="advancedPanel" class="advanced-panel" hidden>
+        <div class="advanced-grid">
+          <label class="field-group">
+            <span class="field-label">WLK 서버 WS URL</span>
+            <input
+              id="wsUrlInput"
+              class="text-input text-input-sm"
+              type="text"
+              spellcheck="false"
+              placeholder="ws://127.0.0.1:8001/asr"
+            />
+          </label>
+          <label class="field-group">
+            <span class="field-label">페이싱 (-re)</span>
+            <select id="pacingSelect" class="text-input text-input-sm">
+              <option value="auto" selected>auto (라이브 OFF / VOD ON)</option>
+              <option value="on">on (1x 강제)</option>
+              <option value="off">off (최대 속도)</option>
+            </select>
+          </label>
+          <label class="field-group">
+            <span class="field-label">언어 (선택)</span>
+            <input
+              id="languageInput"
+              class="text-input text-input-sm"
+              type="text"
+              placeholder="예: ko, en (비우면 서버 기본값)"
+            />
+          </label>
+          <label class="field-group">
+            <span class="field-label">브라우저 쿠키</span>
+            <input
+              id="cookiesInput"
+              class="text-input text-input-sm"
+              type="text"
+              placeholder="예: chrome, safari"
+            />
+          </label>
+        </div>
+      </div>
+
+      <!-- 3. 키워드 하이라이트 바 -->
+      <div class="keyword-row">
+        <span class="keyword-label">키워드 강조</span>
+        <input
+          id="keywordInput"
+          class="text-input text-input-sm keyword-input"
+          type="text"
+          spellcheck="false"
+          placeholder="쉼표로 구분 (예: 엔비디아, 트럼프, 서울, 레지오넬라)"
+        />
+        <span id="keywordMatchCount" class="keyword-match-badge" hidden>매칭 0건</span>
+      </div>
+    </section>
+
+    <!-- 4. 상단 고정 실시간 인식 바 -->
+    <section id="liveBar" class="live-bar" aria-live="polite" aria-label="실시간 인식">
+      <div class="live-bar-inner">
+        <span class="live-badge">
+          <span id="livePulse" class="live-pulse" aria-hidden="true"></span>
+          <span class="live-prefix">실시간</span>
+        </span>
+        <p id="partialText" class="partial-text partial-empty">음성 인식 대기 중...</p>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="error-banner" role="alert" hidden>
+      <span id="errorText" class="error-text"></span>
+      <button id="errorCloseBtn" class="banner-close" type="button" aria-label="오류 닫기">✕</button>
+    </div>
+
+    <!-- 5. 메인 실시간 자막 피드 -->
+    <main id="transcriptFeed" class="transcript-feed" aria-label="실시간 자막 피드">
+      <div id="emptyState" class="empty-state">
+        <div class="empty-badge">BROADCAST MONITOR</div>
+        <h2 class="empty-title">실시간 방송 자막 대기 중</h2>
+        <p id="emptyDesc" class="empty-desc">
+          상단에 YouTube 라이브 또는 VOD 주소를 입력하거나 <strong>YTN 24시간 라이브</strong> 칩을 누른 뒤
+          <strong>시작</strong> 버튼을 눌러 주세요. 확정된 문장은 타임스탬프와 함께 실시간으로 누적됩니다.
+        </p>
+      </div>
+
+      <ol id="linesList" class="lines-list" aria-live="polite"></ol>
+
+      <button id="jumpLatestBtn" class="jump-latest-btn" type="button" hidden>
+        최신 자막으로 이동 ↓
+      </button>
+    </main>
+  </div>
+</body>
+</html>

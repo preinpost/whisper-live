@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.certs/
+.artifacts/
+.DS_Store
+.env
+.env.*
+*.log
+*.pem
+*.key
+*.crt
+*.mp4
+*.wav
+*.mp3
+*.m4a
+transcript*.txt

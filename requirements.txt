@@ -1,0 +1,13 @@
+# Core ASR server (WhisperLiveKit + Qwen3 streaming Korean ASR)
+whisperlivekit>=0.2.28
+qwen3-asr-causal[streaming]>=0.1.0
+
+# YouTube audio extraction & WebSocket client
+yt-dlp>=2026.11.23
+websockets>=17.4
+
+# Live transcript web viewer & tests
+fastapi>=0.165.0
+uvicorn[standard]>=0.54.0
+pydantic>=2.14.4
+httpx>=0.29.0
